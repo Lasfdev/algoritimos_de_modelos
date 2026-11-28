@@ -6,8 +6,11 @@ import mlflow.sklearn
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
 from sklearn.metrics import accuracy_score
-from sklearn.preprocessing import LabelEncoder
+from sklearn.preprocessing import LabelEncoder,StandardScaler
+from sklearn.model_selection import train_test_split
 import matplotlib.pyplot as plt
+from sklearn.pipeline import Pipeline
+from sklearn.model_selection import GridSearchCV
 
 # %%
 path = "./data/processed/dataset_features.npz"
@@ -32,12 +35,15 @@ le = LabelEncoder()
 # tranformando os labels em numeros
 y = le.fit_transform(y)
 
-# print(le.classes_)  // ver qual numero corresponde a qual classe
+# %%
+print(y)
 
 # %%
-from sklearn.model_selection import train_test_split
+
+#print(le.classes_)  # ver qual numero corresponde a qual classe
 
 X_train,X_test,y_train,y_test = train_test_split(X,y,test_size=0.2, stratify=y, random_state=42)
+
 
 # %%
 # Modelo KNN
@@ -54,17 +60,37 @@ with mlflow.start_run(run_name="KNN_Baseline"):
 # %%
 # modelo SVM 
 with mlflow.start_run(run_name="SVM_Baseline"):
+
+    pipeline = Pipeline([
+        ('scaler',StandardScaler()),
+        ('svm', SVC())
+    ])
+
+    parametros = {
+        'svm__C': [0.1,1,10,100],
+        'svm__gamma': ['scale', 0.1,0.01,0.001],
+        'svm__kernel': ['rbf','linear']
+    }
+
+    grid = GridSearchCV(pipeline, parametros, cv=5, scoring='accuracy')
+    grid.fit(X_train,y_train)
+
+    print("Melhores hiperparâmetros:", grid.best_params_)
+    print("Melhores acurácia:", grid.best_score_)
+
     svm = SVC(C=1.0, kernel="rbf")
     svm.fit(X_train,y_train)
     acc_svm = accuracy_score(y_test, svm.predict(X_test))
 
     mlflow.log_param("modelo","SVM")
-    mlflow.log_param("C", 1.0)
-    mlflow.log_param("kernel","rbf")
+    mlflow.log_param("C", 0.1)
+    mlflow.log_param("gamma","scale")
+    mlflow.log_param("kernel","linear")
     mlflow.log_metric("accuracy", acc_svm)
     mlflow.sklearn.log_model(svm, "modelo_svm")
 
 # %%
+
 
 # Supondo que você já calculou acc_knn e acc_svm
 modelos = ['KNN', 'SVM']
@@ -97,3 +123,8 @@ plt.show()
 # Opcional: Salva o gráfico dentro de uma run no MLflow
 with mlflow.start_run(run_name="Comparacao_Final"):
     mlflow.log_figure(fig, "comparacao_acuracia.png")
+
+# %%
+
+print("Classes reais no teste:", np.unique(y_test, return_counts=True))
+print("Classes previstas pelo SVM:", np.unique(svm.predict(X_test), return_counts=True))
